@@ -19,7 +19,6 @@ RECORD_SECONDS = 30
 
 # Whisperモデル設定
 # 英語専用モデル "small.en" や "base.en" を使うとさらに精度が上がります
-# GPUがあるなら "medium.en" が最強ですが、まずは "small" か "small.en" で。
 MODEL_SIZE = "small"
 
 # ファイル保存先
@@ -90,6 +89,12 @@ def process_audio():
             print(f"処理エラー: {e}")
         
         finally:
+            try:
+                if os.path.exists(filename):
+                    os.remove(filename)
+                    print(f"[{timestamp}] 一時ファイルを削除しました")
+            except Exception as del_err:
+                print(f"ファイル削除エラー: {del_err}")
             audio_queue.task_done()
 
 def record_audio():
