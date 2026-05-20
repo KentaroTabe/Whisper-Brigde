@@ -54,7 +54,6 @@ def process_audio():
         print(f"モデル読み込みエラー: {e}")
         return
 
-    # ★変更点1: 翻訳機を 英語 -> 日本語 に設定
     translator = GoogleTranslator(source='en', target='ja')
 
     while True:
@@ -67,7 +66,7 @@ def process_audio():
         print(f"[{timestamp}] 音声保存完了 -> 処理開始")
 
         try:
-            # ★変更点2: 言語を英語(en)に指定
+            # 言語を英語(en)に指定
             result = model.transcribe(filename, fp16=False, language="en")
             original_text = result["text"].strip()
 
@@ -90,7 +89,7 @@ def process_audio():
         
         finally:
             try:
-                if os.path.exists(filename):
+                if os.path.exists(filename): #ファイルが存在するか確認
                     os.remove(filename)
                     print(f"[{timestamp}] 一時ファイルを削除しました")
             except Exception as del_err:
