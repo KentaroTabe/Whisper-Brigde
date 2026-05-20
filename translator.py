@@ -97,17 +97,61 @@ def process_audio():
             audio_queue.task_done()
 
 def record_audio():
-    """録音ループ"""
-    print(f"録音開始... ({RECORD_SECONDS}秒ごとに分割)")
-    print("English Mode: 英語を聞き取って日本語に翻訳します")
+    """VAD（無音検知）を用いたストリーミング録音ループ"""
+    print("ストリーム録音開始... (話し声に反応して自動で区切ります)")
     print("停止するには Ctrl+C")
 
+    buffer = []            # 音声データを一時的に溜めるリスト
+    is_recording = False   # 現在録音中（発話中）かどうかのフラグ
+    silence_frames = 0     # 無音が続いているフレーム数
+    limit_frames = int(SAMPLE_RATE * SILENCE_LIMIT) # 無音判定の限界フレーム数
+
+    def audio_callback(indata, frames, time_info, status):
+        """マイクから音声データが入ってくるたびに呼ばれる関数"""
+        nonlocal is_recording, silence_frames, buffer
+        
+        if status:
+            print(f"ステータスエラー: {status}")
+
+        # 1. 現在の音量（RMS: 二乗平均平方根）を計算
+        volume = np.sqrt(np.mean(indata**2))
+
+        # 2. 音量が閾値を超えたら録音（発話）開始
+        if volume > THRESHOLD:
+            if not is_recording:
+                print("\n🗣️ 発話を検知しました。録音中...")
+                is_recording = True
+            silence_frames = 0 # 音が鳴っているので無音カウンターをリセット
+        
+        # 3. 録音中の場合の処理
+        if is_recording:
+            # データをバッファに追加 (copy()しないと上書きされてしまうため注意)
+            buffer.append(indata.copy())
+            
+            # 音量が閾値以下の場合は無音カウンターを増やす
+            if volume <= THRESHOLD:
+                silence_frames += frames
+                
+            # 4. 無音が一定時間（SILENCE_LIMIT）続いたら録音終了・キューへ送信
+            if silence_frames > limit_frames:
+                # バッファに溜まった細かい配列を1つの音声配列に結合
+                audio_data = np.concatenate(buffer, axis=0)
+                timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+                
+                # キューに送信して別スレッドのWhisperに処理させる
+                audio_queue.put((audio_data, timestamp))
+                
+                # 次の発話に向けてリセット
+                buffer = []
+                is_recording = False
+                silence_frames = 0
+                print("録音完了 -> 翻訳キューへ送信しました。待機中...")
+
     try:
-        while True:
-            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            myrecording = sd.rec(int(RECORD_SECONDS * SAMPLE_RATE), samplerate=SAMPLE_RATE, channels=CHANNELS)
-            sd.wait()
-            audio_queue.put((myrecording, timestamp))
+        # InputStreamを開いてマイクを常時監視
+        with sd.InputStream(samplerate=SAMPLE_RATE, channels=CHANNELS, callback=audio_callback):
+            while True:
+                time.sleep(0.1) # メインスレッドはブロックせずに待機し続ける
 
     except KeyboardInterrupt:
         print("\n録音停止。")
