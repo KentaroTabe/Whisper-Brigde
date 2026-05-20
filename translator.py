@@ -2,6 +2,7 @@ import os
 import queue
 import threading
 import datetime
+import time
 import sounddevice as sd
 import numpy as np
 import scipy.io.wavfile as wav
@@ -31,6 +32,10 @@ os.makedirs(AUDIO_DIR, exist_ok=True)
 
 # キュー作成
 audio_queue = queue.Queue()
+
+# --- VAD用の設定 ---
+THRESHOLD = 0.02
+SILENCE_LIMIT = 1.0
 
 # ==========================================
 # 処理関数
